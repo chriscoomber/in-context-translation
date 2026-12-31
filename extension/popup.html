@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Snapshot this page</title>
+<link rel="stylesheet" href="app.css"><link rel="stylesheet" href="popup.css"></head>
+<body>
+<form id="form" class="fields">
+  <label>Page name<input id="name" type="text" list="names" required autocomplete="off"></label>
+  <datalist id="names"></datalist>
+  <label>Language<input id="lang" type="text" list="langs" required placeholder="e.g. fr or French" autocomplete="off"></label>
+  <datalist id="langs"></datalist>
+  <p id="status" class="hint" role="status"></p>
+  <button class="btn primary" id="go">Save snapshot</button>
+</form>
+<div class="row"><span id="count" class="hint"></span><button class="btn" id="open">Open project</button></div>
+<script src="popup.js"></script></body></html>

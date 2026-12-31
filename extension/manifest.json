@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "In Context: page snapshots for translators",
+  "short_name": "In Context",
+  "version": "1.0.0",
+  "description": "Snapshot pages in each language, mark the text that needs translating, and send translators one file with the full context.",
+  "minimum_chrome_version": "116",
+  "permissions": ["activeTab", "scripting", "pageCapture", "unlimitedStorage"],
+  "action": { "default_popup": "popup.html", "default_title": "Snapshot this page" },
+  "icons": { "16": "icon16.png", "48": "icon48.png", "128": "icon128.png" }
+}
