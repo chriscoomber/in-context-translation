@@ -83,15 +83,26 @@ const curKey = () => keyOf(cur.page, cur.lang);
 const curSnap = () => snapAt(cur.page, cur.lang);
 const editOf = (key, id) => { const e = P.edits[key]?.[id]; return e && e.v !== null ? e : null; };
 
+/* Text containing this is untranslated by definition, so it's requested without anyone marking it. */
+const PLACEHOLDER = 'STRING_PLACEHOLDER';
+const placeholderCache = new WeakMap();
+function placeholdersIn(snap) {
+  if (!snap) return new Set();
+  if (!placeholderCache.has(snap)) placeholderCache.set(snap, new Set(Object.keys(snap.units).filter((id) => snap.units[id].t.includes(PLACEHOLDER))));
+  return placeholderCache.get(snap);
+}
+/* marks: 1 = marked by hand, 0 = cleared by hand, absent = up to the placeholder rule */
+const isMarked = (key, id) => { const m = P.marks[key]?.[id]; return m === undefined ? placeholdersIn(snapAt(...key.split('|'))).has(id) : !!m; };
+
 /* todo = red, done = green, changed = amber, null = plain text */
 function statusOf(key, id) {
   const e = editOf(key, id);
-  if (P.marks[key]?.[id]) return e && !e.draft ? 'done' : 'todo';
+  if (isMarked(key, id)) return e && !e.draft && !e.v.includes(PLACEHOLDER) ? 'done' : 'todo';
   return e ? 'changed' : null;
 }
 function labelsOf(pid, lang) {
   const key = keyOf(pid, lang);
-  const ids = new Set([...Object.keys(P.marks[key] || {}), ...Object.keys(P.edits[key] || {})]);
+  const ids = new Set([...placeholdersIn(snapAt(pid, lang)), ...Object.keys(P.marks[key] || {}), ...Object.keys(P.edits[key] || {})]);
   return Object.keys(snapAt(pid, lang)?.units || {}).filter((id) => ids.has(id)).map((id) => ({ id, status: statusOf(key, id) })).filter((x) => x.status);
 }
 function countsOf(pid, lang) {
@@ -480,8 +491,8 @@ function goTo(id, { edit = false } = {}) {
 function toggleMark(id) {
   if (!isStudio) return;
   const key = curKey(), unit = curSnap().units[id];
-  const on = !P.marks[key]?.[id];
-  const set = (k, uid) => { P.marks[k] ||= {}; if (on) P.marks[k][uid] = 1; else delete P.marks[k][uid]; };
+  const on = !isMarked(key, id);
+  const set = (k, uid) => { (P.marks[k] ||= {})[uid] = on ? 1 : 0; };
   set(key, id);
   if (markEverywhere) {
     const missed = [];
@@ -512,7 +523,7 @@ function openEditor(id) {
   if (sel === id) { area?.focus(); return; }
   closeEditor(true);
   const key = curKey(), snap = curSnap(), unit = snap.units[id], f = frame;
-  const requested = !!P.marks[key]?.[id];
+  const requested = isMarked(key, id);
   const e = editOf(key, id);
   sel = id;
 
@@ -607,7 +618,7 @@ function closeEditor(quiet) {
 }
 
 function finish() {
-  const requested = !!P.marks[curKey()]?.[sel];
+  const requested = isMarked(curKey(), sel);
   const from = sel;
   closeEditor();
   if (requested) next(from);
@@ -878,8 +889,9 @@ function putSnapshot(name, lang, imported, meta) {
   if (!page) P.pages.push((page = { id: 'g' + hash(P.id + name + Date.now() + Math.random()), name, snaps: {} }));
   const key = keyOf(page.id, lang);
   const { html, units, url } = imported, snap = { html, units, url };
-  const lost = Object.keys(P.marks[key] || {}).filter((id) => !snap.units[id]);
-  for (const id of lost) delete P.marks[key][id];
+  const gone = Object.keys(P.marks[key] || {}).filter((id) => !snap.units[id]);
+  const lost = gone.filter((id) => P.marks[key][id]);
+  for (const id of gone) delete P.marks[key][id];
   page.snaps[lang] = { ...snap, ...meta };
   Object.assign(P.assets, imported.assets);
   frames.get(key)?.el.remove();

@@ -103,7 +103,14 @@ try {
   assert.equal(await marked(studio), 9);
   await tab(studio, 'German');
   await frameOf(studio).locator('h1', { hasText: 'Ihr Warenkorb' }).waitFor();
-  assert.equal(await marked(studio), 1);
+  assert.equal(await marked(studio), 2, 'the footer link, plus the placeholder nobody marked');
+  const foot = frameOf(studio).locator('footer p');
+  await studio.locator('.check', { hasText: 'In all languages' }).locator('input').uncheck();
+  await clickOn(studio, foot); assert.equal(await marked(studio), 1, 'a placeholder can be cleared');
+  await tab(studio, 'French'); await tab(studio, 'German'); assert.equal(await marked(studio), 1);
+  await clickOn(studio, foot); assert.equal(await marked(studio), 2);
+  step('text containing STRING_PLACEHOLDER is marked automatically, and can be cleared');
+  await studio.locator('.check', { hasText: 'In all languages' }).locator('input').check();
   await tab(studio, 'French');
   step('marking works on links, placeholders, menus, disabled buttons, shadow DOM, carousels, and across languages');
 
@@ -189,6 +196,20 @@ try {
   await ta.fill('Cycles'); await tr.click('.editor >> text=Restore original'); await ta.press('Enter');
   assert.equal(await tr.locator('.dot.changed').count(), 1);
   step('restoring the original clears the change');
+
+  // A placeholder stays red until its text really is replaced.
+  await tab(tr, 'German');
+  await t.locator('h1', { hasText: 'Ihr Warenkorb' }).waitFor();
+  await clickOn(tr, t.locator('footer p'));
+  await tr.click('.editor >> text=Use current text'); await ta.press('Enter');
+  assert.match(await tr.locator('.progress').textContent(), /0 of 2/);
+  await tr.keyboard.press('Escape');
+  await clickOn(tr, t.locator('footer p'));
+  await ta.fill('Kostenlose Rückgabe'); await ta.press('Enter'); await tr.keyboard.press('Escape');
+  assert.match(await tr.locator('.progress').textContent(), /1 of 2/);
+  await tab(tr, 'French');
+  await t.locator('h1', { hasText: 'Mon panier' }).waitFor();
+  step('a placeholder goes green only once its text is replaced');
 
   // Comments below the page: saved as typed, per language.
   await tr.click('.notes-head');
