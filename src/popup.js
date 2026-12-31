@@ -143,6 +143,7 @@ async function openStudio() {
 (async () => {
   $('langs').replaceChildren(...COMMON_LANGS.map((c) => new Option(langName(c), c)));
   $('open').addEventListener('click', openStudio);
+  $('settings').addEventListener('click', () => chrome.runtime.openOptionsPage());
   $('form').addEventListener('submit', capture);
   $('name').addEventListener('input', note);
   $('lang').addEventListener('input', note);

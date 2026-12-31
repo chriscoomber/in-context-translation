@@ -107,5 +107,8 @@ i.todo { border-color: var(--todo); } i.done { border-color: var(--done); } i.ch
 .dialog table { width: 100%; border-spacing: 0 6px; } .dialog th { text-align: left; font-weight: 600; font-size: 13px; color: var(--dim); }
 .dialog td { padding-right: 8px; } .dialog td:nth-child(3), .dialog td:nth-child(4) { width: 100px; } .dialog input[type=number] { width: 84px; } .file { overflow-wrap: anywhere; max-width: 220px; }
 .fields { display: grid; gap: 14px; } .fields label:not(.check) { display: grid; gap: 4px; }
+.fields textarea { width: 100%; resize: vertical; font-family: ui-monospace, Menlo, Consolas, monospace; }
+.settings { max-width: 520px; margin: 10vh auto; padding: 0 20px; display: grid; gap: 16px; }
+.settings h1 { margin: 0; font-size: 22px; } .settings .row { justify-content: flex-start; }
 @media (max-width: 760px) { #ic-app { grid-template-columns: 180px minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }

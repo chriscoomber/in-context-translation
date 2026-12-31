@@ -110,6 +110,27 @@ try {
   await tab(studio, 'French'); await tab(studio, 'German'); assert.equal(await marked(studio), 1);
   await clickOn(studio, foot); assert.equal(await marked(studio), 2);
   step('text containing STRING_PLACEHOLDER is marked automatically, and can be cleared');
+
+  // Settings: change the list on the extension's own page while the project is open.
+  const opts = await ctx.newPage();
+  await opts.goto(base + 'popup.html');
+  const opening = ctx.waitForEvent('page');
+  await opts.click('#settings');
+  const settings = await opening;
+  await settings.waitForURL(base + 'settings.html');
+  const list = settings.locator('textarea');
+  assert.equal(await list.inputValue(), 'STRING_PLACEHOLDER');
+  const count = (n) => studio.waitForFunction((want) => document.querySelectorAll('.labels .item').length === want, n);
+  await list.fill(''); await settings.click('text=Save'); await count(2); // the placeholder was re-marked by hand above
+  await list.fill('Summe\n\n  Rahmen 54 \nSumme'); await settings.click('text=Save'); await count(4);
+  if (shots) await settings.screenshot({ path: shots + '/settings.png' });
+  await settings.reload();
+  assert.equal(await list.inputValue(), 'Summe\nRahmen 54', 'tidied and remembered');
+  await settings.close(); await opts.close();
+  await studio.bringToFront();
+  await studio.click('.side >> text=Settings');
+  await studio.fill('dialog textarea', 'STRING_PLACEHOLDER\nSumme'); await studio.click('dialog >> text=Save'); await count(3);
+  step('the strings can be changed in settings, and borders update straight away');
   await studio.locator('.check', { hasText: 'In all languages' }).locator('input').check();
   await tab(studio, 'French');
   step('marking works on links, placeholders, menus, disabled buttons, shadow DOM, carousels, and across languages');
@@ -201,15 +222,17 @@ try {
   await tab(tr, 'German');
   await t.locator('h1', { hasText: 'Ihr Warenkorb' }).waitFor();
   await clickOn(tr, t.locator('footer p'));
-  await tr.click('.editor >> text=Use current text'); await ta.press('Enter');
-  assert.match(await tr.locator('.progress').textContent(), /0 of 2/);
+  await tr.click('.editor >> text=Use current text');
+  assert.match(await tr.locator('.editor .warn').textContent(), /stays red while it contains “STRING_PLACEHOLDER”/);
+  await ta.press('Enter');
+  assert.match(await tr.locator('.progress').textContent(), /0 of 3/);
   await tr.keyboard.press('Escape');
   await clickOn(tr, t.locator('footer p'));
   await ta.fill('Kostenlose Rückgabe'); await ta.press('Enter'); await tr.keyboard.press('Escape');
-  assert.match(await tr.locator('.progress').textContent(), /1 of 2/);
+  assert.match(await tr.locator('.progress').textContent(), /1 of 3/);
   await tab(tr, 'French');
   await t.locator('h1', { hasText: 'Mon panier' }).waitFor();
-  step('a placeholder goes green only once its text is replaced');
+  step('the translator file carries the list, and a placeholder goes green only once its text is replaced');
 
   // Comments below the page: saved as typed, per language.
   await tr.click('.notes-head');

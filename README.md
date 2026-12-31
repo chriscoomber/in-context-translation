@@ -13,7 +13,7 @@ Can't install extensions? Open `dist/in-context.html` instead and add files save
 ## Use it
 
 1. **Snapshot.** Open a page, click the icon, give it a name and a language. Use the same name for the same page in each language.
-2. **Mark.** Click **Open project**, then click any text that needs translating. Tick **In all languages** to mark its match everywhere. Text containing `STRING_PLACEHOLDER` is marked for you; click it to clear the mark.
+2. **Mark.** Click **Open project**, then click any text that needs translating. Tick **In all languages** to mark its match everywhere. Text containing `STRING_PLACEHOLDER` is marked for you; click it to clear the mark. Change or add to that string under **Settings**.
 3. **Send.** Click **Create translator file** and send the `.html` file.
 4. **Get it back.** Drop the translator's saved file onto the project to merge it, then download the CSV.
 
@@ -34,3 +34,4 @@ Snapshots contain whatever was on screen, including names or account details if 
 - `src/core.js`: reading snapshots, finding labels, assembling the file
 - `src/app.js`: the project tool and the translator page, which are the same app in two roles
 - `src/popup.js`: capturing a page
+- `src/settings.js`: which strings mark a label automatically

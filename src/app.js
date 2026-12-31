@@ -19,19 +19,6 @@ const frames = new Map();
 
 /* ---------- DOM helpers ---------- */
 
-function h(tag, props = {}, ...kids) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (v === undefined || v === null || v === false) continue;
-    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-    else if (k === 'class') el.className = v;
-    else if (k in el && typeof v !== 'string') el[k] = v;
-    else el.setAttribute(k, v === true ? '' : v);
-  }
-  el.append(...kids.flat().filter((x) => x !== null && x !== undefined && x !== false));
-  return el;
-}
-
 const ui = {
   side: h('aside', { class: 'side' }),
   bar: h('header', { class: 'bar' }),
@@ -83,21 +70,24 @@ const curKey = () => keyOf(cur.page, cur.lang);
 const curSnap = () => snapAt(cur.page, cur.lang);
 const editOf = (key, id) => { const e = P.edits[key]?.[id]; return e && e.v !== null ? e : null; };
 
-/* Text containing this is untranslated by definition, so it's requested without anyone marking it. */
-const PLACEHOLDER = 'STRING_PLACEHOLDER';
-const placeholderCache = new WeakMap();
+/* Text containing one of these is untranslated by definition, so it's requested
+   without anyone marking it. The studio reads them from settings; a translator
+   file carries the list it was created with. */
+let triggers = embedded?.triggers ?? DEFAULT_TRIGGERS;
+const triggerIn = (text) => triggers.find((t) => plain(text).includes(t));
+let placeholderCache = new WeakMap();
 function placeholdersIn(snap) {
   if (!snap) return new Set();
-  if (!placeholderCache.has(snap)) placeholderCache.set(snap, new Set(Object.keys(snap.units).filter((id) => snap.units[id].t.includes(PLACEHOLDER))));
+  if (!placeholderCache.has(snap)) placeholderCache.set(snap, new Set(Object.keys(snap.units).filter((id) => triggerIn(snap.units[id].t))));
   return placeholderCache.get(snap);
 }
-/* marks: 1 = marked by hand, 0 = cleared by hand, absent = up to the placeholder rule */
+/* marks: 1 = marked by hand, 0 = cleared by hand, absent = up to the triggers */
 const isMarked = (key, id) => { const m = P.marks[key]?.[id]; return m === undefined ? placeholdersIn(snapAt(...key.split('|'))).has(id) : !!m; };
 
 /* todo = red, done = green, changed = amber, null = plain text */
 function statusOf(key, id) {
   const e = editOf(key, id);
-  if (isMarked(key, id)) return e && !e.draft && !e.v.includes(PLACEHOLDER) ? 'done' : 'todo';
+  if (isMarked(key, id)) return e && !e.draft && !triggerIn(e.v) ? 'done' : 'todo';
   return e ? 'changed' : null;
 }
 function labelsOf(pid, lang) {
@@ -532,8 +522,9 @@ function openEditor(id) {
   const warn = h('p', { class: 'warn', hidden: true });
   const checkTags = () => {
     const bad = area.value.trim() ? brokenTags(unit.t, area.value) : [];
-    warn.hidden = !bad.length;
-    warn.textContent = bad.length ? `Missing or unfinished: ${bad.map((n) => `<${n}>`).join(' ')}. Without these, the link or formatting is lost.` : '';
+    const still = requested && triggerIn(area.value);
+    warn.hidden = !bad.length && !still;
+    warn.textContent = still ? `This stays red while it contains “${still}”.` : bad.length ? `Missing or unfinished: ${bad.map((n) => `<${n}>`).join(' ')}. Without these, the link or formatting is lost.` : '';
   };
   const update = () => {
     const v = area.value;
@@ -730,12 +721,13 @@ function renderChrome() {
         h('span', { class: `dot ${status}`, title: { todo: 'Needs translation', done: 'Translated', changed: 'Changed' }[status] }, { todo: '', done: '✓', changed: '✎' }[status]),
         h('span', { class: 'grow clip', dir: 'auto' }, text, hidden && h('em', {}, 'Not visible in this snapshot')));
     })) : h('p', { class: 'note' }, mode === 'select' ? 'Click any text on the page to ask for a translation. Click again to undo.' : 'Nothing requested here. Click any text on the page to change it.')),
-    page && h('div', { class: 'foot' },
-      h('div', { class: 'legend' },
+    (page || isStudio) && h('div', { class: 'foot' },
+      page && h('div', { class: 'legend' },
         h('span', {}, h('i', { class: 'todo' }), 'Needs translation'), h('span', {}, h('i', { class: 'done' }), 'Translated'), h('span', {}, h('i', { class: 'changed' }), 'Existing text changed')),
       h('div', { class: 'links' },
-        h('button', { class: 'link', 'data-k': 'csv', onclick: downloadCsv }, 'Download translations (CSV)'),
-        isStudio && h('button', { class: 'link', 'data-k': 'new', onclick: newProject }, 'New project'))),
+        page && h('button', { class: 'link', 'data-k': 'csv', onclick: downloadCsv }, 'Download translations (CSV)'),
+        isStudio && h('button', { class: 'link', 'data-k': 'settings', onclick: openSettings }, 'Settings'),
+        isStudio && page && h('button', { class: 'link', 'data-k': 'new', onclick: newProject }, 'New project'))),
   ].filter(Boolean));
   const list = ui.side.querySelector('.labels');
   if (list) list.scrollTop = listScroll;
@@ -787,7 +779,7 @@ async function ownSources() {
 }
 async function buildFile(savedAt) {
   const { js, css } = await ownSources();
-  return assemble({ title: P.name, css, js, data: { ...P, assets: usedAssets(P.pages, P.assets), savedAt } });
+  return assemble({ title: P.name, css, js, data: { ...P, triggers, assets: usedAssets(P.pages, P.assets), savedAt } });
 }
 
 function download(name, content, type) {
@@ -979,7 +971,12 @@ async function openPackage(pkg, name) {
     toast(before === work() ? `${name} has nothing newer than this project.` : `Merged the translations and comments from ${name}.`);
   } else {
     if (P.pages.length && !(await dialog(`Open “${pkg.name}”?`, h('p', {}, `It belongs to a different project and will replace “${P.name}” here. Create a translator file from the current project first if you want to keep it.`), 'Replace'))) return;
-    P = { ...blankProject(), ...pkg };
+    // Keep the borders it was made with, even if this tool's settings differ.
+    const { triggers: theirs = [], ...project } = pkg;
+    for (const p of project.pages) for (const [lang, s] of Object.entries(p.snaps)) for (const [id, u] of Object.entries(s.units)) {
+      if (theirs.some((t) => plain(u.t).includes(t))) ((project.marks ||= {})[keyOf(p.id, lang)] ||= {})[id] ??= 1;
+    }
+    P = { ...blankProject(), ...project };
     toast(`Opened “${pkg.name}”.`);
   }
   dropFrames();
@@ -1010,6 +1007,17 @@ function drainInbox() {
 async function renameProject() {
   const name = await askText('Project name', P.name, 'Rename');
   if (name) { P.name = name; persist(); renderChrome(); }
+}
+async function useSettings() {
+  triggers = await loadTriggers();
+  placeholderCache = new WeakMap();
+}
+async function openSettings() {
+  closeEditor();
+  const fields = settingsFields(triggers);
+  if (!(await dialog('Settings', fields.el, 'Save'))) return;
+  try { await saveTriggers(fields.read()); await useSettings(); } catch (e) { storeFailed(e); }
+  renderChrome();
 }
 async function newProject() {
   if (!(await dialog('Start a new project?', h('p', {}, `“${P.name}” will be cleared from this tool. A translator file you created earlier can be opened here again at any time.`), 'Clear and start'))) return;
@@ -1063,7 +1071,12 @@ async function start() {
         P = { ...blankProject(), ...rest, pages: heavy.pages, assets: heavy.assets };
         cur = last;
       }
-      new BroadcastChannel('in-context').onmessage = drainInbox;
+      await useSettings();
+      new BroadcastChannel('in-context').onmessage = async (e) => {
+        if (e.data !== 'settings') return drainInbox();
+        await useSettings();
+        renderChrome();
+      };
       addEventListener('pagehide', persistNow);
       await show(cur.page, cur.lang);
       await drainInbox();
